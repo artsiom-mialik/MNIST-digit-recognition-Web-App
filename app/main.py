@@ -30,20 +30,25 @@ def calculate_square(request: SquareRequest) -> SquareResponse:
     return SquareResponse(result=squared_number)
 
 
-@app.post("/upload-info")
-async def upload_file_info(uploaded_file: UploadFile = File(...)) -> dict:
-    content = await uploaded_file.read()
-    try:
-        image = Image.open(io.BytesIO(content))
-    except Exception:
-        raise HTTPException(status_code=400, detail="File is not an image")
-
+def preprocess_image(content: bytes) -> np.ndarray:
+    image = Image.open(io.BytesIO(content))
     image = image.convert("L")
     image = image.resize((28, 28), resample=Image.BILINEAR)
 
     pixels = np.array(image)
     pixels = pixels.astype("float32") / 255.0
     pixels = pixels.reshape(1, 28, 28)
+
+    return pixels
+
+
+@app.post("/upload-info")
+async def upload_file_info(uploaded_file: UploadFile = File(...)) -> dict:
+    content = await uploaded_file.read()
+    try:
+        pixels = preprocess_image(content)
+    except Exception:
+        raise HTTPException(status_code=400, detail="File is not an image")
 
     return {
         "filename": uploaded_file.filename,
