@@ -42,11 +42,13 @@ async def upload_file_info(uploaded_file: UploadFile = File(...)) -> dict:
     image = image.resize((28, 28), resample=Image.BILINEAR)
 
     pixels = np.array(image)
+    pixels = pixels.astype("float32") / 255.0
+    pixels = pixels.reshape(1, 28, 28)
 
     return {
         "filename": uploaded_file.filename,
         "size_bytes": len(content),
         "shape": pixels.shape,
-        "min_pixel": int(pixels.min()),
-        "max_pixel": int(pixels.max()),
+        "min_pixel": float(pixels.min()),
+        "max_pixel": float(pixels.max()),
     }
