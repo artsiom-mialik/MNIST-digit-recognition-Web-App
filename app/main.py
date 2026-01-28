@@ -7,6 +7,7 @@ from PIL import Image
 
 import numpy as np
 import io
+import random
 
 app = FastAPI(title="MNIST Digit Recognition API")
 
@@ -51,9 +52,22 @@ async def upload_file_info(uploaded_file: UploadFile = File(...)) -> dict:
         raise HTTPException(status_code=400, detail="File is not an image")
 
     return {
-        "filename": uploaded_file.filename,
-        "size_bytes": len(content),
-        "shape": pixels.shape,
-        "min_pixel": float(pixels.min()),
-        "max_pixel": float(pixels.max()),
+        "file name": uploaded_file.filename,
+        "shape": list(pixels.shape)
+    }
+
+
+@app.post("/predict")
+async def predict(uploaded_file: UploadFile = File(...)) -> dict:
+    content = await uploaded_file.read()
+    try:
+        pixels = preprocess_image(content)
+    except Exception:
+        raise HTTPException(status_code=400, detail="File is not an image")
+
+    pred = random.randint(0, 9)
+
+    return {
+        "predition": pred,
+        "shape": list(pixels.shape)
     }
