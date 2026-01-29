@@ -4,31 +4,20 @@ from fastapi import File
 from fastapi import HTTPException
 from pydantic import BaseModel
 from PIL import Image
-
+from ml.model_def import Model
 import numpy as np
 import io
 import random
+import torch
+import torch.nn as nn
 
 app = FastAPI(title="MNIST Digit Recognition API")
 
-
-@app.get("/ping")
-def health_check() -> dict:
-    return {"status": "ok"}
-
-
-class SquareRequest(BaseModel):
-    number: int
-
-
-class SquareResponse(BaseModel):
-    result: int
-
-
-@app.post("/square", response_model=SquareResponse)
-def calculate_square(request: SquareRequest) -> SquareResponse:
-    squared_number = request.number ** 2
-    return SquareResponse(result=squared_number)
+device = "cuda" if torch.cuda.is_available() else "cpu"
+model = Model()
+model.load_state_dict(torch.load("models/mnist_mlp.pt", map_location=device))
+model.to(device)
+model.eval()
 
 
 def preprocess_image(content: bytes) -> np.ndarray:
@@ -65,9 +54,12 @@ async def predict(uploaded_file: UploadFile = File(...)) -> dict:
     except Exception:
         raise HTTPException(status_code=400, detail="File is not an image")
 
-    pred = random.randint(0, 9)
+    pixels = torch.from_numpy(pixels).float().to(device)
+
+    with torch.no_grad():
+        logits = model(pixels)
+        prediction = logits.argmax(dim=1).item()
 
     return {
-        "predition": pred,
-        "shape": list(pixels.shape)
+        "prediction": prediction,
     }
