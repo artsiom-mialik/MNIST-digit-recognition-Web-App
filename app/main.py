@@ -3,13 +3,20 @@ from fastapi import UploadFile
 from fastapi import File
 from fastapi import HTTPException
 from pydantic import BaseModel
+from fastapi import Request
+from fastapi.responses import HTMLResponse
+from fastapi.templating import Jinja2Templates
+
 from PIL import Image
+from PIL import ImageFilter
+
 from ml.model_def import Model
+import torch.nn.functional as F
+
 import numpy as np
 import io
 import random
 import torch
-import torch.nn as nn
 
 app = FastAPI(title="MNIST Digit Recognition API")
 
@@ -19,11 +26,19 @@ model.load_state_dict(torch.load("models/mnist_mlp.pt", map_location=device))
 model.to(device)
 model.eval()
 
+templates = Jinja2Templates(directory="templates")
+
+
+@app.get("/", response_class=HTMLResponse)
+def home(request: Request):
+    return templates.TemplateResponse("index.html", {"request": request})
+
 
 def preprocess_image(content: bytes) -> np.ndarray:
     image = Image.open(io.BytesIO(content))
     image = image.convert("L")
     image = image.resize((28, 28), resample=Image.BILINEAR)
+    image = image.filter(ImageFilter.GaussianBlur(radius=1))
 
     pixels = np.array(image)
     pixels = pixels.astype("float32") / 255.0
@@ -32,23 +47,10 @@ def preprocess_image(content: bytes) -> np.ndarray:
     return pixels
 
 
-@app.post("/upload-info")
-async def upload_file_info(uploaded_file: UploadFile = File(...)) -> dict:
-    content = await uploaded_file.read()
-    try:
-        pixels = preprocess_image(content)
-    except Exception:
-        raise HTTPException(status_code=400, detail="File is not an image")
-
-    return {
-        "file name": uploaded_file.filename,
-        "shape": list(pixels.shape)
-    }
-
-
 @app.post("/predict")
-async def predict(uploaded_file: UploadFile = File(...)) -> dict:
-    content = await uploaded_file.read()
+async def predict(file: UploadFile = File(...)) -> dict:
+    content = await file.read()
+
     try:
         pixels = preprocess_image(content)
     except Exception:
@@ -58,8 +60,14 @@ async def predict(uploaded_file: UploadFile = File(...)) -> dict:
 
     with torch.no_grad():
         logits = model(pixels)
-        prediction = logits.argmax(dim=1).item()
+        probs = F.softmax(logits, dim=1)[0]
+        pairs = [
+            {"digit": i, "prob": float(probs[i].item())}
+            for i in range(10)
+        ]
+        pairs.sort(key=lambda x: x["prob"], reverse=True)
 
     return {
-        "prediction": prediction,
+        "prediction": int(pairs[0]["digit"]),
+        "distribution": pairs
     }

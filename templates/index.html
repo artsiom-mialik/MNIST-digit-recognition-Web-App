@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>MNIST Predictor</title>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f5f5f5;
+        }
+
+        .container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin-top: 40px;
+        }
+
+        canvas {
+            width: 280px;
+            height: 280px;
+            border: 2px solid black;
+            image-rendering: pixelated;
+            cursor: crosshair;
+            background: black;
+        }
+
+        .buttons {
+            margin-top: 12px;
+        }
+
+        button {
+            padding: 8px 18px;
+            font-size: 16px;
+            margin: 0 6px;
+            cursor: pointer;
+        }
+
+        #result {
+            margin-top: 16px;
+            font-size: 20px;
+        }
+    </style>
+</head>
+
+<body>
+<div class="container">
+    <h2>Draw a digit (0–9)</h2>
+
+    <!-- реальный размер 28x28, визуально 280x280 -->
+    <canvas id="canvas" width="28" height="28"></canvas>
+
+    <div class="buttons">
+        <button onclick="clearCanvas()">Clear</button>
+        <button onclick="predict()">Predict</button>
+    </div>
+
+    <div id="result"></div>
+</div>
+
+<script>
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+
+ctx.fillStyle = "black";
+ctx.fillRect(0, 0, 28, 28);
+
+ctx.fillStyle = "white";
+
+let drawing = false;
+
+canvas.addEventListener("mousedown", () => drawing = true);
+canvas.addEventListener("mouseup", () => drawing = false);
+canvas.addEventListener("mouseleave", () => drawing = false);
+canvas.addEventListener("mousemove", draw);
+
+function draw(e) {
+    if (!drawing) return;
+
+    const r = canvas.getBoundingClientRect();
+    const x = Math.floor((e.clientX - r.left) / (r.width / 28));
+    const y = Math.floor((e.clientY - r.top) / (r.height / 28));
+
+    ctx.fillRect(x, y, 1, 1);
+}
+
+function clearCanvas() {
+    ctx.fillStyle = "black";
+    ctx.fillRect(0, 0, 28, 28);
+    ctx.fillStyle = "white";
+    document.getElementById("result").innerText = "";
+}
+
+async function predict() {
+    const blob = await new Promise(res => canvas.toBlob(res, "image/png"));
+    const fd = new FormData();
+    fd.append("file", blob, "digit.png");
+
+    const resp = await fetch("/predict", {
+        method: "POST",
+        body: fd
+    });
+
+    const data = await resp.json();
+    document.getElementById("result").innerHTML =
+    `<b>Prediction:</b> ${data.prediction}<br><br>` +
+    `<b>Probabilities:</b><br>` +
+    data.distribution.map(x =>
+        `${x.digit}: ${(x.prob * 100).toFixed(1)}%`
+    ).join("<br>");
+
+}
+</script>
+
+</body>
+</html>
