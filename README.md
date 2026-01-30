@@ -15,7 +15,7 @@ The project demonstrates an end-to-end machine learning workflow, including mode
 - PyTorch
 - FastAPI
 - HTML / CSS
-- NumPy, Pillow
+- Pillow
 
-## Project Structure
+
 
